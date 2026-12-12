@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#163c31">
+<title>Peter Fit & Gesund</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10231e;color:white;font-family:Arial,sans-serif;margin:0;padding:16px}
+main{max-width:650px;margin:auto}
+section{background:#1d382f;padding:18px;border-radius:16px;margin:15px 0}
+h1,h2{color:#9ce8b6}
+button{background:#83dfaa;color:#10231e;border:0;padding:14px;border-radius:10px;font-size:16px;font-weight:bold;margin:5px 0;cursor:pointer}
+input,textarea,select{width:100%;padding:12px;margin:8px 0 15px;border:1px solid #587467;border-radius:8px;background:#10231e;color:white;font-size:16px}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav button{flex:1}
+label{display:block}
+#clock{font-size:76px;text-align:center;font-weight:bold}
+#exercise,#phase{text-align:center}
+audio{width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:#bdd5c7}
+</style>
+</head>
+<body>
+<main>
+<h1>Peter Fit & Gesund</h1>
+<p>Satt werden. Fit bleiben. Fett abbauen.</p>
+<nav>
+<button onclick="show('food')">Ernährung</button>
+<button onclick="show('sport')">Tabata</button>
+<button onclick="show('progress')">Verlauf</button>
+</nav>
+
+<section id="food">
+<h2>Ernährungstagebuch</h2>
+<label>Datum</label>
+<input type="date" id="day">
+<label>Gewicht (kg)</label>
+<input type="number" step="0.1" id="weight">
+<label>Bauchumfang (cm)</label>
+<input type="number" step="0.1" id="waist">
+<div id="meals"></div>
+<label>Kalorien (falls bekannt)</label>
+<input type="number" id="calories" placeholder="Orientierung: 2100 kcal">
+<label>Eiweiß in Gramm</label>
+<input type="number" id="protein" placeholder="Ziel: 120–150 g">
+<label>Trinkmenge in Litern</label>
+<input type="number" step="0.1" id="water">
+<label>Warum habe ich gegessen?</label>
+<select id="reason">
+<option>Nicht bewertet</option>
+<option>Hunger</option>
+<option>Appetit</option>
+<option>Gewohnheit</option>
+<option>Stress</option>
+<option>Eine Mischung</option>
+</select>
+<label>Bemerkungen</label>
+<textarea id="notes"></textarea>
+<button onclick="save()">Tag speichern</button>
+<button onclick="report()">Tagesbewertung vorbereiten</button>
+<pre id="result"></pre>
+</section>
+
+<section id="sport" hidden>
+<h2>Daily Tabata</h2>
+<p>15 Minuten Bewegung</p>
+<label>Belastung / Pause</label>
+<select id="interval">
+<option value="40,10">40 / 10 Sekunden</option>
+<option value="20,10">20 / 10 Sekunden</option>
+<option value="30,10">30 / 10 Sekunden</option>
+<option value="45,15">45 / 15 Sekunden</option>
+</select>
+<h3 id="phase">Bereit</h3>
+<div id="clock">15:00</div>
+<h3 id="exercise">Aufwärmen</h3>
+<button onclick="start()">Start</button>
+<button onclick="pause()">Pause / Weiter</button>
+<button onclick="stop()">Stopp</button>
+
+<h2>Meine Trainingsmusik</h2>
+<input type="file" id="music" accept="audio/*" multiple>
+<audio id="player" controls></audio>
+<p id="song"></p>
+<button onclick="nextSong()">Nächster Titel</button>
+<h3>Trainingserinnerung</h3>
+<input type="time" id="alarm" value="06:40">
+<button onclick="saveAlarm()">Uhrzeit speichern</button>
+<small>Für Erinnerungen bei geschlossener App bitte zusätzlich den Handy-Wecker verwenden.</small>
+<p>Übungen schmerzfrei ausführen. Intensität individuell anpassen.</p>
+</section>
+
+<section id="progress" hidden>
+<h2>Mein Fortschritt</h2>
+<div id="history"></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const times=['07:00 Frühstück','11:30 Snack','13:00 Snack','15:00 Mittagessen','19:00 Abendessen'];
+const fields=['weight','waist','calories','protein','water','reason','notes'];
+const date=new Date();
+$('day').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+times.forEach((name,i)=>{
+$('meals').insertAdjacentHTML('beforeend',
+`<label>${name}</label>
+<textarea id="meal${i}" placeholder="Lebensmittel und Menge"></textarea>
+<label>Hunger vorher (0–10)</label>
+<input id="hunger${i}" type="number" min="0" max="10">
+<label>Sättigung danach (0–10)</label>
+<input id="full${i}" type="number" min="0" max="10">`);
+fields.push('meal'+i,'hunger'+i,'full'+i);
+});
+
+function show(id){
+['food','sport','progress'].forEach(x=>$(x).hidden=x!==id);
+if(id==='progress')historyView();
+}
+
+function load(){
+let data=JSON.parse(localStorage.getItem('day-'+$('day').value)||'{}');
+fields.forEach(id=>$(id).value=data[id]??(id==='reason'?'Nicht bewertet':''));
+}
+$('day').onchange=load;
+
+function save(){
+let data=JSON.parse(localStorage.getItem('day-'+$('day').value)||'{}');
+fields.forEach(id=>data[id]=$(id).value);
+localStorage.setItem('day-'+$('day').value,JSON.stringify(data));
+$('result').textContent='Tag gespeichert.';
+}
+
+function report(){
+save();
+let text='Meine Tagesbewertung vom '+$('day').value+'\n';
+times.forEach((name,i)=>{
+text+=name+': '+$('meal'+i).value+
+'\nHunger: '+$('hunger'+i).value+
+'\nSättigung: '+$('full'+i).value+'\n';
+});
+fields.slice(0,7).forEach(id=>text+=id+': '+$(id).value+'\n');
+text+='Bitte Ernährung, Eiweiß, Kalorien und Sättigung bewerten.';
+$('result').textContent=text;
+if(navigator.clipboard){
+navigator.clipboard.writeText(text).then(()=>{
+alert('Kopiert. Bitte in unseren Chat einfügen.');
+}).catch(()=>{});
+}
+}
+
+function historyView(){
+const el=$('history');
+el.replaceChildren();
+Object.keys(localStorage).filter(k=>k.startsWith('day-')).sort().reverse().forEach(k=>{
+let d=JSON.parse(localStorage.getItem(k));
+let p=document.createElement('p');
+p.textContent=k.slice(4)+' | Gewicht: '+(d.weight||'–')+' kg | Bauch: '+(d.waist||'–')+' cm | Training: '+(d.training||0)+' Min.';
+el.appendChild(p);
+});
+}
+
+let songs=[],songIndex=0;
+$('music').onchange=e=>{
+songs=Array.from(e.target.files);
+songIndex=0;
+playSong();
+};
+function playSong(){
+if(!songs.length)return;
+let player=$('player');
+if(player.src.startsWith('blob:'))URL.revokeObjectURL(player.src);
+player.src=URL.createObjectURL(songs[songIndex]);
+$('song').textContent=songs[songIndex].name;
+player.play().catch(()=>{});
+}
+function nextSong(){
+if(songs.length){
+songIndex=(songIndex+1)%songs.length;
+playSong();
+}}
+$('player').onended=nextSong;
+
+const exercises=['Gehen am Platz','Seitliche Schritte','Hüftbeugen','Wadenheben','Stehende Rumpfspannung','Locker marschieren'];
+let ticker=null,remaining=900,lastTime=0,running=false,work=40,rest=10,lastPhase='';
+let audioContext;
+function signal(text){
+try{
+let o=audioContext.createOscillator(),g=audioContext.createGain();
+o.connect(g);g.connect(audioContext.destination);
+g.gain.value=0.15;o.frequency.value=880;
+o.start();o.stop(audioContext.currentTime+0.15);
+}catch(e){}
+if('speechSynthesis' in window){
+speechSynthesis.cancel();
+let u=new SpeechSynthesisUtterance(text);
+u.lang='de-DE';speechSynthesis.speak(u);
+}}
+function start(){
+stop();
+[work,rest]=$('interval').value.split(',').map(Number);
+remaining=900;
+try{
+audioContext=audioContext||new(window.AudioContext||window.webkitAudioContext)();
+audioContext.resume();
+}catch(e){}
+lastTime=Date.now();
+running=true;
+ticker=setInterval(tick,200);
+render();
+}
+function tick(){
+if(!running)return;
+let now=Date.now();
+remaining=Math.max(0,remaining-(now-lastTime)/1000);
+lastTime=now;
+if(remaining===0){
+clearInterval(ticker);running=false;ticker=null;
+$('clock').textContent='00:00';
+$('phase').textContent='Geschafft!';
+signal('Training abgeschlossen');
+save();
+let key='day-'+$('day').value;
+let d=JSON.parse(localStorage.getItem(key)||'{}');
+d.training=(d.training||0)+15;
+localStorage.setItem(key,JSON.stringify(d));
+return;
+}
+render();
+}
+function render(){
+let elapsed=900-remaining;
+let cycle=Math.floor(elapsed/(work+rest));
+let offset=elapsed%(work+rest);
+let active=offset<work;
+let seconds=Math.ceil(Math.min(remaining,active?work-offset:work+rest-offset));
+let exercise=exercises[cycle%exercises.length];
+$('clock').textContent='00:'+String(seconds).padStart(2,'0');
+$('phase').textContent=(active?'Belastung':'Pause')+' | Intervall '+(cycle+1);
+$('exercise').textContent=active?exercise:'Danach: '+exercises[(cycle+1)%exercises.length];
+let phase=cycle+'-'+active;
+if(phase!==lastPhase){
+signal(active?exercise:'Pause');
+lastPhase=phase;
+}}
+function pause(){
+if(!ticker)return;
+running=!running;
+lastTime=Date.now();
+}
+function stop(){
+clearInterval(ticker);
+ticker=null;running=false;lastPhase='';
+$('clock').textContent='15:00';
+$('phase').textContent='Bereit';
+if('speechSynthesis' in window)speechSynthesis.cancel();
+}
+function saveAlarm(){
+localStorage.setItem('alarm',$('alarm').value);
+alert('Uhrzeit gespeichert. Bitte auch im Handy-Wecker einstellen.');
+}
+$('alarm').value=localStorage.getItem('alarm')||'06:40';
+load();
+</script>
+</body>
+  </html>
